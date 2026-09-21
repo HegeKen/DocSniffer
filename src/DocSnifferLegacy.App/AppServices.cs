@@ -13,9 +13,12 @@ namespace DocSnifferLegacy.App
     {
         public readonly AppSettings Settings;
         public readonly FormatRouter Router;
-        public readonly LuceneIndexService Index;
+        private volatile LuceneIndexService index;
         public readonly BatchStore Batches;
         public readonly RuleStore Rules;
+
+        /// <summary>当前索引服务（设置页切换/迁移存储位置时会替换实例），读取方应每次经由本属性获取。</summary>
+        public LuceneIndexService Index { get { return index; } }
 
         private readonly object workLock = new object();
         private bool busy;
@@ -38,13 +41,30 @@ namespace DocSnifferLegacy.App
                 new TextFileExtractor()
             });
             zipExtractor.InnerRouter = Router;
-            Index = new LuceneIndexService(
+            index = new LuceneIndexService(
                 string.IsNullOrEmpty(Settings.IndexDirectory) ? AppSettings.DefaultIndexPath : Settings.IndexDirectory);
             Batches = BatchStore.Load(System.IO.Path.Combine(AppSettings.BaseDirectory, "batches.xml"));
             Rules = RuleStore.Load(System.IO.Path.Combine(AppSettings.BaseDirectory, "rules.xml"));
         }
 
         public bool IsBusy { get { lock (workLock) { return busy; } } }
+
+        /// <summary>
+        /// 切换索引存储位置：原子替换索引服务实例并释放旧实例。
+        /// 调用方必须保证没有扫描/删除等写任务在进行（见 <see cref="IsBusy"/>）；
+        /// 迁移场景下应先释放旧实例（释放句柄后再搬移文件），最后调用本方法。
+        /// </summary>
+        public LuceneIndexService ReplaceIndex(string newPath)
+        {
+            LuceneIndexService fresh = new LuceneIndexService(newPath);
+            LuceneIndexService old = index;
+            index = fresh;
+            if (old != null)
+            {
+                try { old.Dispose(); } catch (Exception) { }
+            }
+            return fresh;
+        }
 
         public long TotalDocs
         {

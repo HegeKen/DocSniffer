@@ -6,20 +6,26 @@ using DocSnifferLegacy.App.Pages;
 namespace DocSnifferLegacy.App
 {
     /// <summary>
-    /// 主窗体：品牌头部 + 状态徽章 + 四个标签页（搜索 / 扫描 / 敏感检测 / 索引管理），
+    /// 主窗体：品牌头部 + 状态徽章 + 四个标签页（搜索 / 扫描 / 敏感检测 / 设置），
     /// 整体布局与 DocSniffer Web 版一致。
     /// </summary>
     public sealed class MainForm : Form
     {
+        private static readonly Color ChipHoverColor = Color.FromArgb(0xEF, 0xF4, 0xFE);
+
         private readonly AppServices services;
         private Panel statusChip;
         private Label countLabel;
         private Label pathLabel;
+        private Label openLink;
+        private ToolTip chipToolTip;
+        private bool chipHover;
         private FlatTabs tabs;
         private SearchPage searchPage;
         private ScanPage scanPage;
         private RulesPage rulesPage;
         private BatchesPage batchesPage;
+        private SettingsPage settingsPage;
 
         public MainForm()
         {
@@ -80,10 +86,21 @@ namespace DocSnifferLegacy.App
                 Size = new Size(300, 16),
                 Location = new Point(12, 23)
             };
+            openLink = new Label
+            {
+                Text = "打开目录",
+                Font = new Font(Theme.Small.FontFamily, 8.25F, FontStyle.Underline),
+                ForeColor = Theme.Primary,
+                BackColor = Theme.Panel,
+                AutoSize = true,
+                Cursor = Cursors.Hand
+            };
             statusChip = Theme.BorderedPanel();
-            statusChip.Size = new Size(420, 44);
+            statusChip.Size = new Size(440, 46);
+            statusChip.Cursor = Cursors.Hand;
             statusChip.Controls.Add(countLabel);
             statusChip.Controls.Add(pathLabel);
+            statusChip.Controls.Add(openLink);
             header.Controls.Add(brand);
             header.Controls.Add(subtitle);
             header.Controls.Add(statusChip);
@@ -91,6 +108,9 @@ namespace DocSnifferLegacy.App
             {
                 statusChip.Location = new Point(header.ClientSize.Width - 16 - statusChip.Width, 6);
             };
+            statusChip.Resize += delegate { LayoutStatusChip(); };
+            LayoutStatusChip();
+            WireStatusChip();
 
             // ---- 标签页 ----
             tabs = new FlatTabs { Dock = DockStyle.Fill, BackColor = Theme.Background };
@@ -105,16 +125,18 @@ namespace DocSnifferLegacy.App
             scanPage = new ScanPage(services);
             rulesPage = new RulesPage(services);
             batchesPage = new BatchesPage(services);
+            settingsPage = new SettingsPage(services, batchesPage);
 
             var tpSearch = new TabPage("搜索") { BackColor = Theme.Panel, Padding = new Padding(0) };
             var tpScan = new TabPage("扫描") { BackColor = Theme.Panel, Padding = new Padding(0) };
             var tpRules = new TabPage("敏感检测") { BackColor = Theme.Panel, Padding = new Padding(0) };
-            var tpIndex = new TabPage("索引管理") { BackColor = Theme.Panel, Padding = new Padding(0) };
+            var tpSettings = new TabPage("设置") { BackColor = Theme.Panel, Padding = new Padding(0) };
             tpSearch.Controls.Add(searchPage);
             tpScan.Controls.Add(scanPage);
             tpRules.Controls.Add(rulesPage);
-            tpIndex.Controls.Add(batchesPage);
-            tabs.TabPages.AddRange(new[] { tpSearch, tpScan, tpRules, tpIndex });
+            tpSettings.Controls.Add(settingsPage);
+            // 原“索引管理”页已并入“设置”页（批次列表在存储位置设置下方）
+            tabs.TabPages.AddRange(new[] { tpSearch, tpScan, tpRules, tpSettings });
 
             // ---- 事件联动 ----
             scanPage.StatusChanged += delegate
@@ -125,6 +147,12 @@ namespace DocSnifferLegacy.App
             };
             batchesPage.StatusChanged += delegate { RefreshStatus(); };
             batchesPage.BatchesChanged += delegate { searchPage.ReloadBatches(); };
+            settingsPage.IndexLocationChanged += delegate
+            {
+                RefreshStatus();
+                searchPage.ReloadBatches();
+                batchesPage.Reload();
+            };
 
             Controls.Add(tabs);
             Controls.Add(header);
@@ -182,6 +210,72 @@ namespace DocSnifferLegacy.App
             catch (Exception)
             {
                 countLabel.Text = "已索引 - 个文件";
+            }
+        }
+
+        /// <summary>右上角徽章内部布局：文件数 + 路径（省略号）+ “打开目录”链接。</summary>
+        private void LayoutStatusChip()
+        {
+            countLabel.Location = new Point(12, 4);
+            openLink.Location = new Point(
+                statusChip.ClientSize.Width - 12 - openLink.Width,
+                (statusChip.ClientSize.Height - openLink.Height) / 2);
+            pathLabel.Location = new Point(12, 24);
+            pathLabel.Width = openLink.Left - pathLabel.Left - 10;
+        }
+
+        /// <summary>徽章整体可点击：手型光标、悬停高亮、Tooltip，点击在资源管理器打开索引目录。</summary>
+        private void WireStatusChip()
+        {
+            chipToolTip = new ToolTip();
+            const string tip = "在资源管理器中打开索引目录";
+            chipToolTip.SetToolTip(statusChip, tip);
+
+            statusChip.Click += delegate { OpenIndexFolder(); };
+            statusChip.MouseEnter += delegate { SetChipHover(true); };
+            statusChip.MouseLeave += delegate { SetChipHover(false); };
+            statusChip.Paint += delegate(object s, PaintEventArgs e)
+            {
+                if (!chipHover) return;
+                using (var pen = new Pen(Theme.Primary))
+                {
+                    e.Graphics.DrawRectangle(pen, 0, 0, statusChip.Width - 1, statusChip.Height - 1);
+                }
+            };
+
+            foreach (Control child in statusChip.Controls)
+            {
+                child.Cursor = Cursors.Hand;
+                child.BackColor = Theme.Panel;
+                chipToolTip.SetToolTip(child, tip);
+                child.Click += delegate { OpenIndexFolder(); };
+                child.MouseEnter += delegate { SetChipHover(true); };
+                child.MouseLeave += delegate { SetChipHover(false); };
+            }
+        }
+
+        private void SetChipHover(bool hover)
+        {
+            if (chipHover == hover) return;
+            chipHover = hover;
+            Color bg = hover ? ChipHoverColor : Theme.Panel;
+            statusChip.BackColor = bg;
+            foreach (Control child in statusChip.Controls) child.BackColor = bg;
+            statusChip.Invalidate(true);
+        }
+
+        private void OpenIndexFolder()
+        {
+            try
+            {
+                string path = services.Index.IndexPath;
+                ShellHelper.OpenFolder(path);
+                AppLog.Info("在资源管理器中打开索引目录：" + path);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "无法打开索引目录：" + ex.Message, "错误",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

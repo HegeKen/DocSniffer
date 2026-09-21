@@ -9,7 +9,7 @@ using DocSnifferLegacy.Core.IO;
 
 namespace DocSnifferLegacy.App.Pages
 {
-    /// <summary>索引管理页：批次列表（文档数/创建时间）与更新、删除、一键清除（对齐 Web 版索引管理页）。</summary>
+    /// <summary>索引管理区：批次列表（文档数/创建时间）与更新、删除、一键清除；嵌入设置页“索引管理”分区。</summary>
     internal sealed class BatchesPage : Panel
     {
         private readonly AppServices services;
@@ -28,16 +28,13 @@ namespace DocSnifferLegacy.App.Pages
             this.services = services;
             Dock = DockStyle.Fill;
             BackColor = Theme.Panel;
-            Padding = new Padding(16);
+            // 内边距由宿主（设置页）统一提供，嵌入后不再自带
+            Padding = new Padding(0);
             BuildUi();
         }
 
         private void BuildUi()
         {
-            var title = Theme.SectionTitle("索引管理");
-            title.Dock = DockStyle.Top;
-            title.Height = 32;
-
             var toolbar = new Panel { Dock = DockStyle.Top, Height = 38, BackColor = Theme.Panel, Padding = new Padding(0, 2, 0, 0) };
             btnClearAll = Theme.DangerButton("一键清除全部索引");
             btnClearAll.Width = 140;
@@ -87,7 +84,6 @@ namespace DocSnifferLegacy.App.Pages
 
             Controls.Add(grid);
             Controls.Add(toolbar);
-            Controls.Add(title);
         }
 
         /// <summary>刷新批次列表与实时文档数。</summary>

@@ -62,6 +62,8 @@ namespace DocSnifferLegacy.Core.Index
         private readonly string indexPath;
         private FSDirectory directory;
         private IndexReader reader;
+        /// <summary>实例已释放（索引目录迁移时会先释放旧实例再搬移文件），此后读操作安全返回空结果。</summary>
+        private volatile bool closed;
 
         public LuceneIndexService(string indexPath)
         {
@@ -83,6 +85,7 @@ namespace DocSnifferLegacy.Core.Index
         {
             get
             {
+                if (closed) throw new ObjectDisposedException("LuceneIndexService");
                 if (directory == null)
                 {
                     if (!System.IO.Directory.Exists(indexPath)) System.IO.Directory.CreateDirectory(indexPath);
@@ -95,6 +98,7 @@ namespace DocSnifferLegacy.Core.Index
 
         private IndexReader EnsureReader()
         {
+            if (closed) return null;
             if (reader != null) return reader;
             if (!System.IO.Directory.Exists(indexPath) || !IndexReader.IndexExists(Dir)) return null;
             reader = IndexReader.Open(Dir, true);
@@ -471,6 +475,7 @@ namespace DocSnifferLegacy.Core.Index
 
         public void Dispose()
         {
+            closed = true;
             if (reader != null)
             {
                 try { reader.Dispose(); } catch (Exception) { }
