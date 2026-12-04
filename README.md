@@ -227,21 +227,20 @@ DocSniffer/
 
 ## 发布与 CI
 
-GitHub Actions 仅在 **发布 Release** 或手动触发时运行，普通 commit / PR 不会触发：
+GitHub Actions 在每次 **发布 Release** 或手动触发时运行，普通 commit / PR 不会触发。每次发布都会同时构建两条产品线：
 
-| Tag 前缀 | 工作流 | 产物 |
-|----------|--------|------|
-| `v*` / `desktop-v*` | Desktop | macOS `.dmg`、Linux `.deb` / `.rpm` / `.AppImage`、Windows `.msi` / NSIS `.exe` |
-| `legacy-v*` | Legacy | Windows 单文件 `DocSnifferLegacy.exe` |
+| 工作流 | 产物 |
+|--------|------|
+| Desktop | macOS `.dmg`、Linux `.deb` / `.rpm` / `.AppImage`、Windows `.msi` / NSIS `.exe` |
+| Legacy | Windows 单文件 `DocSnifferLegacy.exe` |
 
 打包产物会同时上传到 Actions Artifacts 和对应 Release 的 Assets。发版示例：
 
 ```bash
 git tag v0.5.0 && git push origin v0.5.0
-git tag legacy-v0.5.0 && git push origin legacy-v0.5.0
 ```
 
-然后在 GitHub 创建并发布 Release，流水线会自动运行。
+然后在 GitHub 创建并发布 Release，两个流水线会同时运行。
 
 ## 相关项目
 
