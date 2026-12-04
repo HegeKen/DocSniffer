@@ -1,32 +1,9 @@
 name: Desktop
 
 on:
-  push:
-    branches: [master]
-    tags: ["desktop-v*"]
-    paths:
-      - "src/**"
-      - "src-tauri/**"
-      - "index.html"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "vite.config.ts"
-      - "tsconfig.json"
-      - "tsconfig.node.json"
-      - ".github/workflows/desktop.yml"
-  pull_request:
-    paths:
-      - "src/**"
-      - "src-tauri/**"
-      - "index.html"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "vite.config.ts"
-      - "tsconfig.json"
-      - "tsconfig.node.json"
-      - ".github/workflows/desktop.yml"
+  # 仅在发布 Release（tag 以 v 或 desktop-v 开头）或手动触发时运行，普通 commit 不触发
+  release:
+    types: [published]
   workflow_dispatch:
 
 concurrency:
@@ -42,6 +19,7 @@ env:
 jobs:
   frontend:
     name: 前端构建
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +35,7 @@ jobs:
 
   rust:
     name: Rust 检查（Linux）
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -72,8 +51,10 @@ jobs:
 
   bundle:
     name: 打包（${{ matrix.os }}）
-    if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
     needs: [frontend, rust]
+    permissions:
+      contents: write
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -109,3 +90,16 @@ jobs:
             src-tauri/target/release/docsniffer.exe
           if-no-files-found: warn
           retention-days: 14
+      - name: 上传安装包到 Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            src-tauri/target/release/bundle/**/*.dmg
+            src-tauri/target/release/bundle/**/*.deb
+            src-tauri/target/release/bundle/**/*.rpm
+            src-tauri/target/release/bundle/**/*.AppImage
+            src-tauri/target/release/bundle/**/*.msi
+            src-tauri/target/release/bundle/**/*.exe
+          fail_on_unmatched_files: false

@@ -1,16 +1,9 @@
 name: Legacy
 
 on:
-  push:
-    branches: [master]
-    tags: ["legacy-v*"]
-    paths:
-      - "legacy/**"
-      - ".github/workflows/legacy.yml"
-  pull_request:
-    paths:
-      - "legacy/**"
-      - ".github/workflows/legacy.yml"
+  # 仅在发布 Release（tag 以 legacy-v 开头）或手动触发时运行，普通 commit 不触发
+  release:
+    types: [published]
   workflow_dispatch:
 
 concurrency:
@@ -23,7 +16,10 @@ permissions:
 jobs:
   build:
     name: 构建与测试（Windows）
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/legacy-v')
     runs-on: windows-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: legacy
@@ -42,3 +38,10 @@ jobs:
           path: legacy/src/DocSnifferLegacy.App/bin/Release/net40/publish/DocSnifferLegacy.exe
           if-no-files-found: warn
           retention-days: 14
+      - name: 上传单文件 exe 到 Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: legacy/src/DocSnifferLegacy.App/bin/Release/net40/publish/DocSnifferLegacy.exe
+          fail_on_unmatched_files: false
