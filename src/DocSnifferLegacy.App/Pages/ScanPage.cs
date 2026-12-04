@@ -210,12 +210,14 @@ namespace DocSnifferLegacy.App.Pages
                 AppLog.Info("索引完成 新增=" + stats.Added + " 更新=" + stats.Updated
                     + " 跳过=" + stats.Skipped + " 失败=" + stats.Errors.Count);
 
+                DateTime batchTime = DateTime.Now;
                 services.Batches.Add(new BatchInfo
                 {
                     Id = batchId,
                     Name = batchName,
                     RootPath = root,
-                    CreatedAt = DateTime.Now,
+                    CreatedAt = batchTime,
+                    UpdatedAt = batchTime,
                     IncludeContent = includeContent
                 });
 

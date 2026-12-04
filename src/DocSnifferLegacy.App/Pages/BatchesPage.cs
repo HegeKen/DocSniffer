@@ -14,7 +14,12 @@ namespace DocSnifferLegacy.App.Pages
     {
         private readonly AppServices services;
 
+        /// <summary>更新批次时的进度上报间隔（与 Web 版一致：每 200 个文件一次）。</summary>
+        private const int ProgressStep = 200;
+
         private DataGridView grid;
+        private DataGridViewButtonColumn colUpdate;
+        private DataGridViewButtonColumn colDelete;
         private Button btnClearAll;
         private Button btnRefresh;
         private Label hintLabel;
@@ -73,13 +78,15 @@ namespace DocSnifferLegacy.App.Pages
             grid.ColumnHeadersDefaultCellStyle.ForeColor = Theme.Muted;
             grid.DefaultCellStyle.Font = Theme.Body;
 
-            var colName = new DataGridViewTextBoxColumn { HeaderText = "批次名称", FillWeight = 18 };
-            var colPath = new DataGridViewTextBoxColumn { HeaderText = "导入目录", FillWeight = 38 };
-            var colDocs = new DataGridViewTextBoxColumn { HeaderText = "文档数", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } };
-            var colCreated = new DataGridViewTextBoxColumn { HeaderText = "创建时间", FillWeight = 16 };
-            var colUpdate = new DataGridViewButtonColumn { HeaderText = "", Text = "更新", UseColumnTextForButtonValue = true, FillWeight = 8 };
-            var colDelete = new DataGridViewButtonColumn { HeaderText = "", Text = "删除", UseColumnTextForButtonValue = true, FillWeight = 8 };
-            grid.Columns.AddRange(new DataGridViewColumn[] { colName, colPath, colDocs, colCreated, colUpdate, colDelete });
+            var colName = new DataGridViewTextBoxColumn { HeaderText = "批次名称", FillWeight = 16 };
+            var colPath = new DataGridViewTextBoxColumn { HeaderText = "导入目录", FillWeight = 28 };
+            var colDocs = new DataGridViewTextBoxColumn { HeaderText = "文档数", FillWeight = 8, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } };
+            var colCreated = new DataGridViewTextBoxColumn { HeaderText = "创建时间", FillWeight = 14 };
+            var colUpdated = new DataGridViewTextBoxColumn { HeaderText = "更新时间", FillWeight = 14 };
+            // 每个单元格单独赋值，便于更新过程中显示 “更新中 1200/5000”
+            colUpdate = new DataGridViewButtonColumn { HeaderText = "", UseColumnTextForButtonValue = false, FillWeight = 10 };
+            colDelete = new DataGridViewButtonColumn { HeaderText = "", Text = "删除", UseColumnTextForButtonValue = true, FillWeight = 8 };
+            grid.Columns.AddRange(new DataGridViewColumn[] { colName, colPath, colDocs, colCreated, colUpdated, colUpdate, colDelete });
             grid.CellContentClick += OnCellClick;
 
             Controls.Add(grid);
@@ -104,7 +111,11 @@ namespace DocSnifferLegacy.App.Pages
                 try { n = services.Index.DocCountForBatch(b.Id); }
                 catch (Exception) { }
                 total += n;
-                grid.Rows.Add(b.Name, b.RootPath, n, b.CreatedAt.ToString("yyyy-MM-dd HH:mm"), b.Id, b.Id);
+                int rowIndex = grid.Rows.Add(b.Name, b.RootPath, n,
+                    b.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                    b.EffectiveUpdatedAt.ToString("yyyy-MM-dd HH:mm"),
+                    "更新", "删除");
+                grid.Rows[rowIndex].Tag = b.Id;
             }
             hintLabel.Text = snapshot.Count == 0
                 ? "暂无导入记录。可在“扫描”页导入一个目录，每次导入会生成一个批次。"
@@ -122,8 +133,9 @@ namespace DocSnifferLegacy.App.Pages
                 batch = services.Batches.Items[e.RowIndex];
             }
 
-            if (grid.Columns[e.ColumnIndex].HeaderText == "更新") UpdateBatch(batch);
-            else if (grid.Columns[e.ColumnIndex].HeaderText == "删除") RemoveBatch(batch);
+            // 按钮列的表头为空，按列索引判断（原先比较 HeaderText 永远不会命中）
+            if (e.ColumnIndex == colUpdate.Index) UpdateBatch(batch);
+            else if (e.ColumnIndex == colDelete.Index) RemoveBatch(batch);
         }
 
         private void UpdateBatch(BatchInfo batch)
@@ -142,6 +154,7 @@ namespace DocSnifferLegacy.App.Pages
             SetBusy(true);
             msgLabel.ForeColor = Theme.Ok;
             msgLabel.Text = "更新中...";
+            UpdateProgressCell(batch.Id, 0, 0);
             Thread worker = new Thread(new ThreadStart(delegate
             {
                 try
@@ -152,14 +165,37 @@ namespace DocSnifferLegacy.App.Pages
                         new HashSet<string>(StringComparer.OrdinalIgnoreCase) { services.Index.IndexPath },
                         delegate { return true; });
                     AppLog.Info("批次目录扫描完成，发现 " + files.Count + " 个待索引文件");
+                    // 更新会重新抽取并索引每个文件，耗时较长：按固定步长上报进度到按钮与提示行
+                    DateTime lastUi = DateTime.MinValue;
                     IndexRunStats stats = services.Index.IndexFiles(files, false, batch.Id, batch.IncludeContent,
-                        services.Router, null, null, 200, 4 * 1024 * 1024, 50L * 1024 * 1024);
+                        services.Router,
+                        delegate(IndexProgress p)
+                        {
+                            int processed = p.Processed;
+                            int total = p.Total;
+                            string current = p.CurrentFile;
+                            if (processed % ProgressStep != 0 && processed != total) return;
+                            DateTime now = DateTime.Now;
+                            if ((now - lastUi).TotalMilliseconds < 100 && processed != total) return;
+                            lastUi = now;
+                            Ui(delegate
+                            {
+                                UpdateProgressCell(batch.Id, processed, total);
+                                msgLabel.Text = "更新中 " + processed + " / " + total + " · " + current;
+                            });
+                        },
+                        null, 200, 4 * 1024 * 1024, 50L * 1024 * 1024);
                     AppLog.Info("批次索引完成 新增=" + stats.Added + " 更新=" + stats.Updated
                         + " 跳过=" + stats.Skipped + " 失败=" + stats.Errors.Count);
+                    // 与 Web 版一致：返回刷新后批次内实际存在的文档数，而非遍历到的文件数
+                    long count = services.Index.DocCountForBatch(batch.Id);
+                    services.Batches.Touch(batch.Id);
                     Ui(delegate
                     {
-                        msgLabel.Text = "已更新批次「" + batch.Name + "」，当前索引 " + stats.TotalDocs + " 个文档。";
+                        // Reload 会清空提示行，因此先刷新表格再写入结果文案
                         Reload();
+                        msgLabel.ForeColor = Theme.Ok;
+                        msgLabel.Text = "已更新批次「" + batch.Name + "」，当前索引 " + count + " 个文档。";
                     });
                     Raise(StatusChanged);
                 }
@@ -209,8 +245,9 @@ namespace DocSnifferLegacy.App.Pages
                     services.Batches.Remove(batch.Id);
                     Ui(delegate
                     {
-                        msgLabel.Text = "已删除批次「" + batch.Name + "」。";
                         Reload();
+                        msgLabel.ForeColor = Theme.Ok;
+                        msgLabel.Text = "已删除批次「" + batch.Name + "」。";
                     });
                     Raise(StatusChanged);
                     Raise(BatchesChanged);
@@ -258,8 +295,9 @@ namespace DocSnifferLegacy.App.Pages
                     services.Batches.Clear();
                     Ui(delegate
                     {
-                        msgLabel.Text = "已清除全部索引和批次。";
                         Reload();
+                        msgLabel.ForeColor = Theme.Ok;
+                        msgLabel.Text = "已清除全部索引和批次。";
                     });
                     Raise(StatusChanged);
                 }
@@ -281,6 +319,19 @@ namespace DocSnifferLegacy.App.Pages
             }));
             worker.IsBackground = true;
             worker.Start();
+        }
+
+        /// <summary>把指定批次行“更新”按钮的文案改为进度（total=0 表示尚未开始处理）。</summary>
+        private void UpdateProgressCell(string batchId, int processed, int total)
+        {
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                if (!string.Equals(row.Tag as string, batchId, StringComparison.Ordinal)) continue;
+                row.Cells[colUpdate.Index].Value = total > 0
+                    ? "更新中 " + processed + "/" + total
+                    : "更新中…";
+                return;
+            }
         }
 
         private void SetBusy(bool busy)

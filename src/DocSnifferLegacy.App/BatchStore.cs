@@ -12,7 +12,18 @@ namespace DocSnifferLegacy.App
         public string Name = string.Empty;
         public string RootPath = string.Empty;
         public DateTime CreatedAt;
+        /// <summary>
+        /// 最近一次刷新（“更新”批次）的时间。旧版本保存的批次没有该字段，
+        /// 加载时回填为 <see cref="CreatedAt"/>；新建批次与创建时间相同。
+        /// </summary>
+        public DateTime UpdatedAt;
         public bool IncludeContent = true;
+
+        /// <summary>展示用更新时间：缺失时回退到创建时间。</summary>
+        public DateTime EffectiveUpdatedAt
+        {
+            get { return UpdatedAt == DateTime.MinValue ? CreatedAt : UpdatedAt; }
+        }
     }
 
     /// <summary>批次登记表：持久化到 %APPDATA%\DocSnifferLegacy\batches.xml。</summary>
@@ -38,7 +49,15 @@ namespace DocSnifferLegacy.App
                     using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read))
                     {
                         var loaded = (BatchStore)serializer.Deserialize(fs);
-                        if (loaded != null && loaded.Items != null) store.Items = loaded.Items;
+                        if (loaded != null && loaded.Items != null)
+                        {
+                            store.Items = loaded.Items;
+                            // 兼容旧版 batches.xml：缺少 UpdatedAt 时回退为创建时间
+                            foreach (BatchInfo b in store.Items)
+                            {
+                                if (b.UpdatedAt == DateTime.MinValue) b.UpdatedAt = b.CreatedAt;
+                            }
+                        }
                     }
                 }
             }
@@ -81,6 +100,23 @@ namespace DocSnifferLegacy.App
             {
                 Items.Add(batch);
                 Save();
+            }
+        }
+
+        /// <summary>记录批次刚被刷新一次；返回是否找到该批次。</summary>
+        public bool Touch(string id)
+        {
+            lock (SyncRoot)
+            {
+                bool found = false;
+                foreach (BatchInfo b in Items)
+                {
+                    if (b.Id != id) continue;
+                    b.UpdatedAt = DateTime.Now;
+                    found = true;
+                }
+                if (found) Save();
+                return found;
             }
         }
 
