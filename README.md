@@ -4,7 +4,7 @@ DocSniffer 是一款跨平台（Windows / macOS / Linux）的 **本地文件搜�
 
 当前版本 **v0.3.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-> **旧系统用户请注意**：自 v0.3.0 起，本仓库最低支持 Windows 10（1803 及以上）。仍在使用 Windows 7 / XP 等系统的用户，请改用向下兼容版本 **[DocSnifferLegacy](https://github.com/HegeKen/DocSnifferLegacy)** —— 与本项目保持一致的批次模型、规则检测语义与界面布局，面向 .NET Framework 4.0 的 WinForms 实现（详见[相关项目](#相关项目)）。
+> **旧系统用户请注意**：自 v0.3.0 起，本仓库最低支持 Windows 10（1803 及以上）。仍在使用 Windows 7 / XP 等系统的用户，请改用向下兼容版本 **[DocSnifferLegacy](legacy/)** —— 与本项目保持一致的批次模型、规则检测语义与界面布局，面向 .NET Framework 4.0 的 WinForms 实现，源码位于本仓库 [`legacy/`](legacy/) 目录（详见[相关项目](#相关项目)）。
 
 ## 系统要求
 
@@ -14,7 +14,7 @@ DocSniffer 是一款跨平台（Windows / macOS / Linux）的 **本地文件搜�
 | macOS | macOS 10.15（Catalina）及以上 |
 | Linux | 需系统安装 WebKitGTK（Tauri 2 要求 `webkit2gtk-4.1`） |
 
-> 界面依赖 Tauri 2 的系统 WebView 渲染层（WebView2 / WebKitGTK）。Windows 7 及更早系统不在支持范围内，请使用 [DocSnifferLegacy](https://github.com/HegeKen/DocSnifferLegacy)。
+> 界面依赖 Tauri 2 的系统 WebView 渲染层（WebView2 / WebKitGTK）。Windows 7 及更早系统不在支持范围内，请使用 [DocSnifferLegacy](legacy/)。
 
 ## 功能特性
 
@@ -128,7 +128,7 @@ npx tauri build --no-bundle
 
 > Windows 下 release 构建通过 `.cargo/config.toml` 启用 `+crt-static` 静态链接，避免依赖 VC++ 运行库，保证单文件可直接运行。macOS / Linux 使用系统自带 WebKit，无需打包浏览器内核。
 
-> v0.3.0 起不再提供无头服务器模式（`docsniffer-server`）与 Windows 7 构建链路，本项目只构建桌面版；旧系统请使用 [DocSnifferLegacy](https://github.com/HegeKen/DocSnifferLegacy)。
+> v0.3.0 起不再提供无头服务器模式（`docsniffer-server`）与 Windows 7 构建链路，本项目只构建桌面版；旧系统请使用 [DocSnifferLegacy](legacy/)。
 
 ## 目录结构
 
@@ -188,8 +188,10 @@ DocSniffer/
 │   ├── build.rs
 │   ├── tauri.conf.json
 │   └── icons/                      # 应用图标
+├── legacy/                         # DocSnifferLegacy：.NET Framework 4.0 兼容版（见 legacy/README.md）
 ├── vite.config.ts
 ├── package.json
+├── Makefile                        # 统一构建入口（现代版 / Legacy）
 ├── CHANGELOG.md
 └── README.md
 ```
@@ -199,7 +201,7 @@ DocSniffer/
 | 项目 | 定位 | 运行环境 | 技术栈 |
 |------|------|----------|--------|
 | **DocSniffer**（本仓库） | 现代版主线，功能与性能持续演进 | Windows 10（1803+）/ macOS 10.15+ / Linux | Tauri 2 + Rust + Tantivy |
-| **[DocSnifferLegacy](https://github.com/HegeKen/DocSnifferLegacy)** | 向下兼容的遗留系统版，承接 Windows 7 / XP 等旧机 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11（需 .NET Framework 4.0） | .NET Framework 4.0 WinForms + Lucene.NET |
+| **[DocSnifferLegacy](legacy/)**（`legacy/`） | 向下兼容的遗留系统版，承接 Windows 7 / XP 等旧机 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11（需 .NET Framework 4.0） | .NET Framework 4.0 WinForms + Lucene.NET |
 
 两者刻意保持一致的使用语义：**批次模型**（一次扫描一个批次，支持按批次搜索 / 更新 / 删除 / 清空）、**规则检测**（名称 + `regex`/`keyword` + 风险等级 + 作用范围）与**界面布局**（搜索 / 扫描 / 敏感检测 / 索引管理 四页）。数据目录相互独立（本仓库使用用户数据目录下的 `DocSniffer/`，DocSnifferLegacy 使用 `%APPDATA%\DocSnifferLegacy\`），可在一台机器上并存。
 

@@ -1,0 +1,44 @@
+name: Legacy
+
+on:
+  push:
+    branches: [master]
+    tags: ["legacy-v*"]
+    paths:
+      - "legacy/**"
+      - ".github/workflows/legacy.yml"
+  pull_request:
+    paths:
+      - "legacy/**"
+      - ".github/workflows/legacy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: legacy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 构建与测试（Windows）
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: legacy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 构建 net40 解决方案（含单文件合并）
+        run: dotnet build DocSnifferLegacy.sln -c Release
+      - name: 运行 .NET 8 验证壳
+        run: dotnet run --project tests/DocSnifferLegacy.Tests.Net8/DocSnifferLegacy.Tests.Net8.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docsniffer-legacy-win-x86
+          path: legacy/src/DocSnifferLegacy.App/bin/Release/net40/publish/DocSnifferLegacy.exe
+          if-no-files-found: warn
+          retention-days: 14

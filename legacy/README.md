@@ -2,7 +2,7 @@
 
 DocSnifferLegacy 是一款面向 **Windows XP SP3 ~ Windows 11** 的 **本地文件搜索与内容检索** 桌面应用，基于 .NET Framework 4.0 WinForms 构建。它扫描本地目录、为目标文件建立全文索引（含 Office / PDF / OFD / 压缩包内容提取），并提供基于自定义规则的敏感信息匹配检测。**完全离线**，所有数据仅保存在本地。
 
-它是 [DocSniffer](https://github.com/HegeKen/DocSniffer)（Tauri 2 + Rust + Tantivy 的现代版）的**向下兼容版本**：项目名称、页面布局、批次模型与规则检测语义均与 DocSniffer 对齐，补上 WebView2 / WebKitGTK 覆盖不到的 XP SP3 / Win7 RTM 一档，供低配旧机使用。
+它是 [DocSniffer](../README.md)（Tauri 2 + Rust + Tantivy 的现代版）的**向下兼容版本**：项目名称、页面布局、批次模型与规则检测语义均与 DocSniffer 对齐，补上 WebView2 / WebKitGTK 覆盖不到的 XP SP3 / Win7 RTM 一档，供低配旧机使用。源码位于 DocSniffer 主仓库的 `legacy/` 目录。
 
 ## 系统要求
 
@@ -12,7 +12,7 @@ DocSnifferLegacy 是一款面向 **Windows XP SP3 ~ Windows 11** 的 **本地文
 | 运行时 | .NET Framework 4.0（XP / Win7 需离线安装包，x86 约 48MB；Win7 未内置需手动安装） |
 | 网络与注册表 | 无任何网络依赖、无注册表写入 |
 
-> 现代版 DocSniffer 自 v0.3.0 起最低支持 Windows 10（依赖 WebView2），Windows 7 及更早系统的支持由本仓库承接。两者可在一台机器上并存，数据目录相互独立。
+> 现代版 DocSniffer 自 v0.3.0 起最低支持 Windows 10（依赖 WebView2），Windows 7 及更早系统的支持由 DocSnifferLegacy 承接。两者可在一台机器上并存，数据目录相互独立。
 
 ## 功能特性
 
@@ -155,7 +155,7 @@ OLE2/PDF 的结构识别不依赖扩展名（按魔数与容器内流名自动�
 
 ## 构建与运行
 
-代码面向 .NET Framework 4.0（`net40`），构建不依赖 Windows：
+代码面向 .NET Framework 4.0（`net40`），构建不依赖 Windows。在 DocSniffer 主仓库中，先进入本目录（`cd legacy`）再执行以下命令：
 
 ```bash
 # macOS / Linux / Windows 通用（需要任意 .NET SDK 6+）
@@ -307,13 +307,13 @@ dotnet run --project tests/DocSnifferLegacy.Tests.Net8 -c Release
 
 | 项目 | 定位 | 运行环境 | 技术栈 |
 |------|------|----------|--------|
-| **[DocSniffer](https://github.com/HegeKen/DocSniffer)** | 现代版主线，功能与性能持续演进 | Windows 10（1803+）/ macOS 10.15+ / Linux | Tauri 2 + Rust + Tantivy |
-| **DocSnifferLegacy**（本仓库） | 向下兼容的遗留系统版，承接 Windows 7 / XP 等旧机 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11（需 .NET Framework 4.0） | .NET Framework 4.0 WinForms + Lucene.NET |
+| **[DocSniffer](../README.md)** | 现代版主线，功能与性能持续演进 | Windows 10（1803+）/ macOS 10.15+ / Linux | Tauri 2 + Rust + Tantivy |
+| **DocSnifferLegacy**（`legacy/`） | 向下兼容的遗留系统版，承接 Windows 7 / XP 等旧机 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11（需 .NET Framework 4.0） | .NET Framework 4.0 WinForms + Lucene.NET |
 
 两者刻意保持一致的使用语义：**批次模型**（一次扫描一个批次，支持按批次搜索 / 更新 / 删除 / 清空）、
 **规则检测**（名称 + `regex`/`keyword` + 风险等级 + 作用范围）与**界面布局**
 （搜索 / 扫描 / 敏感检测 / 索引管理 四页）。数据目录相互独立（DocSniffer 使用用户数据目录下的
-`DocSniffer/`，本仓库使用 `%APPDATA%\DocSnifferLegacy\`），可在一台机器上并存。
+`DocSniffer/`，DocSnifferLegacy 使用 `%APPDATA%\DocSnifferLegacy\`），可在一台机器上并存。
 
 ## 许可
 
