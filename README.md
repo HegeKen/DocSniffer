@@ -2,7 +2,7 @@
 
 DocSniffer 是一款跨平台（Windows / macOS / Linux）的 **本地文件搜索与内容检索** 桌面应用，基于 Tauri 2 + Rust + Tantivy 构建。它扫描本地目录、为目标文件建立全文索引，并提供基于自定义规则的匹配检测。所有数据仅保存在本地，不会上传任何内容。
 
-当前版本 **v0.3.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v0.5.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > **旧系统用户请注意**：自 v0.3.0 起，本仓库最低支持 Windows 10（1803 及以上）。仍在使用 Windows 7 / XP 等系统的用户，请改用向下兼容版本 **[DocSnifferLegacy](legacy/)** —— 与本项目保持一致的批次模型、规则检测语义与界面布局，面向 .NET Framework 4.0 的 WinForms 实现，源码位于本仓库 [`legacy/`](legacy/) 目录（详见[相关项目](#相关项目)）。
 
