@@ -3,6 +3,8 @@
     <LangVersion>5</LangVersion>
     <Deterministic>true</Deterministic>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- 与主项目 DocSniffer 的版本号对齐 -->
+    <Version>0.5.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <!-- 跨平台编译 .NET Framework 4.0 所需的引用程序集（不参与发布） -->

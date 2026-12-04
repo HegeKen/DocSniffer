@@ -15,7 +15,7 @@
 
 - **升级 `calamine` 0.26 → 0.38**：XLSX / WPS `.et` 内容提取所依赖的解析库更新至新版本，同步更新 `Cargo.lock`。
 - **前端依赖升级**：React / React DOM 19.3.1、Vite 8.4.1、`@vitejs/plugin-react` 6.3.1、`@tauri-apps/api` / `@tauri-apps/cli` 2.13.0、`@tauri-apps/plugin-dialog` 2.9.0、`@types/react` 19.3.3。
-- **仓库结构调整**：原独立仓库 DocSnifferLegacy 的源码并入本仓库 `legacy/` 目录（保留完整提交历史）；新增根目录 `Makefile` 作为统一构建入口，并加入 GitHub Actions 流水线（现代版三平台打包、Legacy 的 Windows 构建与测试）。
+- **仓库结构调整**：原独立仓库 DocSnifferLegacy 的源码并入本仓库 `legacy/` 目录（保留完整提交历史）；Legacy 程序集版本通过 `legacy/Directory.Build.props` 与主线对齐为 0.5.0；新增根目录 `Makefile` 作为统一构建入口，并加入 GitHub Actions 流水线（现代版三平台打包、Legacy 的 Windows 构建与测试）。
 
 ### 修复
 
