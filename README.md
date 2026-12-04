@@ -2,6 +2,8 @@
 
 DocSniffer 是一款跨平台（Windows / macOS / Linux）的 **本地文件搜索与内容检索** 桌面应用，基于 Tauri 2 + Rust + Tantivy 构建。它扫描本地目录、为目标文件建立全文索引，并提供基于自定义规则的匹配检测。所有数据仅保存在本地，不会上传任何内容。
 
+本仓库为 monorepo：根目录是 Tauri 现代版，[`legacy/`](legacy/) 子目录是面向 Windows 7 / XP 等旧系统的 .NET Framework 兼容版，两者共用同一套批次模型、规则语义与界面布局。
+
 当前版本 **v0.5.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > **旧系统用户请注意**：自 v0.3.0 起，本仓库最低支持 Windows 10（1803 及以上）。仍在使用 Windows 7 / XP 等系统的用户，请改用向下兼容版本 **[DocSnifferLegacy](legacy/)** —— 与本项目保持一致的批次模型、规则检测语义与界面布局，面向 .NET Framework 4.0 的 WinForms 实现，源码位于本仓库 [`legacy/`](legacy/) 目录（详见[相关项目](#相关项目)）。
@@ -31,14 +33,15 @@ DocSniffer 是一款跨平台（Windows / macOS / Linux）的 **本地文件搜�
 
 | 层级 | 选型 |
 |------|------|
-| 跨平台框架 | Tauri 2（桌面版，使用系统原生 WebView，无需打包浏览器内核） |
-| 后端语言 | Rust |
+| 跨平台框架 | Tauri 2.13（桌面版，使用系统原生 WebView，无需打包浏览器内核） |
+| 后端语言 | Rust 1.94+ |
 | 全文检索引擎 | Tantivy 0.22（BM25 相关性评分、中文单字 Tokenizer） |
-| 前端框架 | React 18 + TypeScript + Vite 5 |
+| 前端框架 | React 19 + TypeScript 5.9 + Vite 8 |
 | 文件遍历 | `walkdir` |
 | 文件监控 | `notify`（模块已就绪，当前由“更新批次”触发增量重索引） |
 | 内容提取 | `pdf-extract`（PDF）、`calamine`（XLSX / WPS `.et`）、`office_oxide`（WPS `.wps` / `.dps` OLE）、`zip` + 自研清理（DOCX / PPTX）、`chardetng`（编码检测） |
 | 存储 | 轻量 JSON 键值存储（原子写入，无第三方原生依赖） |
+| 兼容版（`legacy/`） | .NET Framework 4.0 + WinForms + Lucene.NET 3.0.3（详见 [legacy/README.md](legacy/README.md)） |
 
 ## 系统架构
 
@@ -107,17 +110,35 @@ DocSniffer 是一款跨平台（Windows / macOS / Linux）的 **本地文件搜�
 
 ## 构建与运行
 
-前置要求：Node.js / pnpm（或 npm）、Rust 工具链、Tauri 2 所需系统依赖。
+| 用途 | 依赖 |
+|------|------|
+| 现代版（根目录） | Node.js 22+ / pnpm 12+、Rust 1.94+、Tauri 2 所需系统依赖 |
+| 兼容版（`legacy/`） | .NET SDK 8+（构建 net40 单文件 exe、运行 .NET 8 测试壳）；Windows 上也可用 Visual Studio 2017+ |
+
+根目录的 `Makefile` 提供统一入口：
 
 ```bash
-# 安装前端依赖
+make dev            # 现代版开发调试（热更新）
+make build          # 现代版打包（含安装包）
+make check          # 前端构建 + cargo check
+make legacy-build   # 构建 Legacy net40 单文件 exe
+make legacy-test    # 构建并运行 Legacy 的 .NET 8 测试壳
+```
+
+等价的直接命令：
+
+```bash
+# 现代版
 pnpm install
+pnpm tauri dev
+pnpm tauri build
 
-# 开发调试（热更新）
-npx tauri dev
+# 仅生成 release 可执行文件（不打安装包）
+pnpm tauri build --no-bundle
 
-# 生产构建（跳过安装包，仅生成 release 可执行文件）
-npx tauri build --no-bundle
+# 兼容版（在 legacy/ 目录内）
+cd legacy
+dotnet build DocSnifferLegacy.sln -c Release
 ```
 
 产物位于：
@@ -125,6 +146,7 @@ npx tauri build --no-bundle
 - Windows：`src-tauri/target/release/docsniffer.exe`
 - macOS：`src-tauri/target/release/docsniffer`（或 `.app`，取决于打包配置）
 - Linux：`src-tauri/target/release/docsniffer`
+- Legacy：`legacy/src/DocSnifferLegacy.App/bin/Release/net40/publish/DocSnifferLegacy.exe`
 
 > Windows 下 release 构建通过 `.cargo/config.toml` 启用 `+crt-static` 静态链接，避免依赖 VC++ 运行库，保证单文件可直接运行。macOS / Linux 使用系统自带 WebKit，无需打包浏览器内核。
 
@@ -188,7 +210,14 @@ DocSniffer/
 │   ├── build.rs
 │   ├── tauri.conf.json
 │   └── icons/                      # 应用图标
-├── legacy/                         # DocSnifferLegacy：.NET Framework 4.0 兼容版（见 legacy/README.md）
+├── legacy/                         # DocSnifferLegacy：.NET Framework 4.0 兼容版
+│   ├── src/
+│   │   ├── DocSnifferLegacy.App/   # WinForms 界面与页面
+│   │   └── DocSnifferLegacy.Core/  # 索引 / 提取 / 规则检测核心
+│   ├── tests/                      # net40 测试工程 + .NET 8 验证壳
+│   ├── DocSnifferLegacy.sln
+│   └── README.md                   # 兼容版构建、部署与差异说明
+├── .github/workflows/              # 发布流水线：desktop.yml / legacy.yml
 ├── vite.config.ts
 ├── package.json
 ├── Makefile                        # 统一构建入口（现代版 / Legacy）
@@ -196,14 +225,32 @@ DocSniffer/
 └── README.md
 ```
 
+## 发布与 CI
+
+GitHub Actions 仅在 **发布 Release** 或手动触发时运行，普通 commit / PR 不会触发：
+
+| Tag 前缀 | 工作流 | 产物 |
+|----------|--------|------|
+| `v*` / `desktop-v*` | Desktop | macOS `.dmg`、Linux `.deb` / `.rpm` / `.AppImage`、Windows `.msi` / NSIS `.exe` |
+| `legacy-v*` | Legacy | Windows 单文件 `DocSnifferLegacy.exe` |
+
+打包产物会同时上传到 Actions Artifacts 和对应 Release 的 Assets。发版示例：
+
+```bash
+git tag v0.5.0 && git push origin v0.5.0
+git tag legacy-v0.5.0 && git push origin legacy-v0.5.0
+```
+
+然后在 GitHub 创建并发布 Release，流水线会自动运行。
+
 ## 相关项目
 
 | 项目 | 定位 | 运行环境 | 技术栈 |
 |------|------|----------|--------|
 | **DocSniffer**（本仓库） | 现代版主线，功能与性能持续演进 | Windows 10（1803+）/ macOS 10.15+ / Linux | Tauri 2 + Rust + Tantivy |
-| **[DocSnifferLegacy](legacy/)**（`legacy/`） | 向下兼容的遗留系统版，承接 Windows 7 / XP 等旧机 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11（需 .NET Framework 4.0） | .NET Framework 4.0 WinForms + Lucene.NET |
+| **DocSnifferLegacy**（[`legacy/`](legacy/)） | 向下兼容的遗留系统版，承接 Windows 7 / XP 等旧机 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11（需 .NET Framework 4.0） | .NET Framework 4.0 WinForms + Lucene.NET |
 
-两者刻意保持一致的使用语义：**批次模型**（一次扫描一个批次，支持按批次搜索 / 更新 / 删除 / 清空）、**规则检测**（名称 + `regex`/`keyword` + 风险等级 + 作用范围）与**界面布局**（搜索 / 扫描 / 敏感检测 / 索引管理 四页）。数据目录相互独立（本仓库使用用户数据目录下的 `DocSniffer/`，DocSnifferLegacy 使用 `%APPDATA%\DocSnifferLegacy\`），可在一台机器上并存。
+两者源码同仓维护（Legacy 通过 `git subtree` 并入，完整提交历史保留），刻意保持一致的使用语义：**批次模型**（一次扫描一个批次，支持按批次搜索 / 更新 / 删除 / 清空）、**规则检测**（名称 + `regex`/`keyword` + 风险等级 + 作用范围）与**界面布局**（搜索 / 扫描 / 敏感检测 / 索引管理 四页）。数据目录相互独立（本仓库使用用户数据目录下的 `DocSniffer/`，DocSnifferLegacy 使用 `%APPDATA%\DocSnifferLegacy\`），可在一台机器上并存。
 
 > 自 v0.3.0 起，Windows 7 及更早系统的支持由 DocSnifferLegacy 承接，本仓库不再维护对应构建链路。
 

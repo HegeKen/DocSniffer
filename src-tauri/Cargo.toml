@@ -4,7 +4,7 @@ version = "0.5.0"
 description = "DocSniffer - Enterprise file content scanning and sensitive data discovery tool"
 authors = ["Security Dept"]
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.94"
 
 # The single-file / green portable binary is achieved by:
 #  - default `cargo build --release` (no bundler, see README)

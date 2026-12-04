@@ -9,10 +9,10 @@ importers:
   .:
     dependencies:
       '@tauri-apps/api':
-        specifier: ^2.13.0
+        specifier: ~2.13.0
         version: 2.13.0
       '@tauri-apps/plugin-dialog':
-        specifier: ^2.9.0
+        specifier: ~2.9.0
         version: 2.9.0
       react:
         specifier: ^19.3.1
@@ -22,7 +22,7 @@ importers:
         version: 19.3.1(react@19.3.1)
     devDependencies:
       '@tauri-apps/cli':
-        specifier: ^2.13.0
+        specifier: ~2.13.0
         version: 2.13.0
       '@types/react':
         specifier: ^19.3.3

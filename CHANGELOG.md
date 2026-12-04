@@ -1,10 +1,8 @@
-# Changelog
+# DocSniffer Changelog
 
 本项目所有显著变更将记录在本文件中。
 
-格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
-
-## [0.5.0] - 2026-12-04
+## v0.5.0 - 2026-12-04
 
 ### 新增
 
@@ -14,14 +12,14 @@
 ### 变更
 
 - **升级 `calamine` 0.26 → 0.38**：XLSX / WPS `.et` 内容提取所依赖的解析库更新至新版本，同步更新 `Cargo.lock`。
-- **前端依赖升级**：React / React DOM 19.3.1、Vite 8.4.1、`@vitejs/plugin-react` 6.3.1、`@tauri-apps/api` / `@tauri-apps/cli` 2.13.0、`@tauri-apps/plugin-dialog` 2.9.0、`@types/react` 19.3.3。
+- **前端依赖升级**：React / React DOM 19.3.1、Vite 8.4.1、`@vitejs/plugin-react` 6.3.1、`@types/react` 19.3.3；Tauri 前端包与 Rust crate 同步锁定同一 minor（`@tauri-apps/api` / `@tauri-apps/cli` 2.13.0、`@tauri-apps/plugin-dialog` 2.9.0，对应 `tauri` 2.13 / `tauri-plugin-dialog` 2.9），Rust 最低版本相应提升至 1.94。
 - **仓库结构调整**：原独立仓库 DocSnifferLegacy 的源码并入本仓库 `legacy/` 目录（保留完整提交历史）；Legacy 程序集版本通过 `legacy/Directory.Build.props` 与主线对齐为 0.5.0；新增根目录 `Makefile` 作为统一构建入口，并加入 GitHub Actions 流水线（现代版三平台打包、Legacy 的 Windows 构建与测试）。
 
 ### 修复
 
 - **批次刷新返回的文档数不准确**：刷新完成后改为返回索引中该批次的真实文档计数，而非本次遍历到的文件数；单个文件索引失败不再中断整批刷新，待提交的删除操作仍会正常落盘。
 
-## [0.4.0] - 2026-09-22
+## v0.4.0 - 2026-09-22
 
 ### 新增
 
@@ -39,7 +37,7 @@
 
 - **索引批次「删除」「更新」点击无反应**：二者使用 `window.confirm` 做二次确认，而 macOS 上的 `wry 0.55.1` 未实现 `webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:`，`confirm()` 静默返回 `false` 且不弹窗，处理逻辑随即提前返回。现改用 `tauri-plugin-dialog` 的原生 `ask()` 弹窗，删除、更新与「一键清除全部索引」的确认流程均恢复正常。
 
-## [0.3.0] - 2026-09-16
+## v0.3.0 - 2026-09-16
 
 ### 修复
 
@@ -53,7 +51,7 @@
 - **移除 Windows 7 及以下系统的支持**：Win7 用户的替代方案已由 [DocSnifferLegacy](https://github.com/HegeKen/DocSnifferLegacy) 项目承接并上线，本仓库不再维护 Win7 构建链路（删除 `scripts/build-win7.ps1`、`x86_64-win7-windows-msvc` 构建方式及相关文档），最低系统要求回归 Windows 10（1803 及以上）。
 - **移除服务器模式（`docsniffer-server`）**：该模式原为 Win7 支持途径，随 Win7 支持一并移除——删除无头 HTTP 服务（`server/` 模块、`tiny_http` 等依赖）与 `--no-default-features` 无头构建；前端 `api.ts` 移除 HTTP 双通道适配，仅保留 Tauri IPC。
 
-## [0.2.0] - 2026-09-13
+## v0.2.0 - 2026-09-13
 
 ### 新增
 
@@ -89,7 +87,7 @@
 
 - **未授权远程访问缓解**：默认回环绑定 + 显式 `--allow-remote` 开关 + 移除通配 CORS + CSP 启用，`docsniffer-server` 模式下同网络攻击者无法再匿名扫描本机文件、读取文件内容或删除索引。
 
-## [0.1.0] - 2026-09-07
+## v0.1.0 - 2026-09-07
 
 ### 新增
 
@@ -114,7 +112,3 @@
 
 - Win7 构建链接问题修复与 crate 类型优化（`c2e392d`，2026-09-05）；新增 Win7 构建脚本 `scripts/build-win7.ps1`。
 - 包管理器迁移至 pnpm，移除 `package-lock.json`（`f6fb6bb`，2026-09-07）。
-
-[0.3.0]: https://github.com/HegeKen/DocSniffer/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/HegeKen/DocSniffer/releases/tag/v0.2.0
-[0.1.0]: https://github.com/HegeKen/DocSniffer/releases/tag/v0.1.0
