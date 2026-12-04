@@ -402,6 +402,14 @@ body {
   font-weight: 500;
 }
 
+/* Keep the per-row actions side by side even when the table is squeezed. */
+.row-actions {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+  justify-content: flex-end;
+}
+
 .rules-table input,
 .rules-table select {
   width: 100%;

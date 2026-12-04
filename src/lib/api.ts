@@ -42,6 +42,7 @@ export interface BatchItem {
   name: string;
   path: string;
   created_at: number;
+  updated_at: number;
   documents: number;
 }
 

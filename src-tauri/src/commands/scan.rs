@@ -43,11 +43,13 @@ pub async fn scan_directory(
         return Err(format!("不是有效目录: {path}"));
     }
     let batch_id = batch::new_id();
+    let now = batch::now_millis();
     let batch = BatchInfo {
         id: batch_id.clone(),
         name: batch_name.unwrap_or_else(|| batch::default_name(&path)),
         path: path.clone(),
-        created_at: batch::now_millis(),
+        created_at: now,
+        updated_at: now,
     };
     batch::add(&state.store, batch)?;
 
@@ -131,6 +133,7 @@ pub struct BatchItem {
     pub name: String,
     pub path: String,
     pub created_at: u64,
+    pub updated_at: u64,
     pub documents: usize,
 }
 
@@ -148,6 +151,7 @@ pub async fn list_batches(state: State<'_, AppState>) -> Result<Vec<BatchItem>, 
                 name: b.name,
                 path: b.path,
                 created_at: b.created_at,
+                updated_at: if b.updated_at == 0 { b.created_at } else { b.updated_at },
                 documents,
             });
         }
@@ -193,24 +197,48 @@ pub async fn clear_all_index(state: State<'_, AppState>) -> Result<(), String> {
 /// from disk are dropped from the batch. Returns the number of files currently
 /// indexed in the batch.
 #[tauri::command]
-pub async fn update_batch(state: State<'_, AppState>, batch_id: String) -> Result<i64, String> {
+pub async fn update_batch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    batch_id: String,
+) -> Result<i64, String> {
     let batch = batch::get(&state.store, &batch_id).ok_or_else(|| "批次不存在".to_string())?;
     let path = batch.path.clone();
     if !Path::new(&path).is_dir() {
         return Err(format!("目录不存在: {path}"));
     }
     let index = state.index();
-    let res = tauri::async_runtime::spawn_blocking(move || -> Result<i64, String> {
+    let id = batch_id.clone();
+    let count = tauri::async_runtime::spawn_blocking(move || -> Result<i64, String> {
         let (files, _warnings) = collect_files(Path::new(&path), &ScanOptions::default());
-        index.delete_by_batch(&batch_id).map_err(|e| e.to_string())?;
+        let total = files.len();
+        index.delete_by_batch(&id).map_err(|e| e.to_string())?;
+        let mut done = 0usize;
         for fe in &files {
             let content = extract_text(Path::new(&fe.path));
-            let _ = index.add_file(fe, content, &batch_id);
+            // Treat single-file failures as non-fatal (same as a scan); the
+            // pending delete must still be committed to keep the index consistent.
+            let _ = index.add_file(fe, content, &id);
+            done += 1;
+            if done % 200 == 0 || done == total {
+                let _ = app.emit(
+                    "scan-progress",
+                    ScanProgress {
+                        indexed: done,
+                        total,
+                        path: fe.path.clone(),
+                    },
+                );
+            }
         }
-        let _ = index.commit();
-        Ok(files.len() as i64)
+        index.commit().map_err(|e| e.to_string())?;
+        // Report the count actually present in the batch after the refresh
+        // instead of the number of files we walked.
+        index.count_by_batch(&id).map(|n| n as i64).map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| e.to_string())?;
-    res
+    .map_err(|e| e.to_string())??;
+
+    batch::touch(&state.store, &batch_id);
+    Ok(count)
 }

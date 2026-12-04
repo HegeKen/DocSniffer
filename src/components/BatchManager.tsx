@@ -6,7 +6,9 @@ import {
   deleteBatch,
   indexStatus,
   listBatches,
+  onScanProgress,
   openIndexDir,
+  ScanProgress,
   setIndexDir,
   updateBatch,
 } from "../lib/api";
@@ -19,6 +21,7 @@ export default function BatchManager({ onChanged }: { onChanged?: () => void }) 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ScanProgress | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -36,6 +39,25 @@ export default function BatchManager({ onChanged }: { onChanged?: () => void }) 
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // While a batch is refreshing, show how far along it is: the update command
+  // re-extracts and re-indexes every file, which can take a while.
+  useEffect(() => {
+    if (!updatingId) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    onScanProgress((p) => {
+      if (!cancelled) setProgress(p);
+    }).then((un) => {
+      if (cancelled) un();
+      else unlisten = un;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+      setProgress(null);
+    };
+  }, [updatingId]);
 
   const revealDir = async () => {
     try {
@@ -185,6 +207,7 @@ export default function BatchManager({ onChanged }: { onChanged?: () => void }) 
               <th>导入目录</th>
               <th>文档数</th>
               <th>创建时间</th>
+              <th>更新时间</th>
               <th></th>
             </tr>
           </thead>
@@ -197,27 +220,34 @@ export default function BatchManager({ onChanged }: { onChanged?: () => void }) 
                 </td>
                 <td>{b.documents.toLocaleString()}</td>
                 <td>{new Date(b.created_at).toLocaleString()}</td>
+                <td>{new Date(b.updated_at).toLocaleString()}</td>
                 <td>
-                  <button
-                    className="btn"
-                    onClick={() => updateOne(b)}
-                    disabled={busy || updatingId !== null}
-                  >
-                    {updatingId === b.id ? "更新中…" : "更新"}
-                  </button>{" "}
-                  <button
-                    className="btn danger"
-                    onClick={() => removeOne(b)}
-                    disabled={busy || updatingId !== null}
-                  >
-                    删除
-                  </button>
+                  <div className="row-actions">
+                    <button
+                      className="btn"
+                      onClick={() => updateOne(b)}
+                      disabled={busy || updatingId !== null}
+                    >
+                      {updatingId === b.id
+                        ? progress
+                          ? `更新中 ${progress.indexed.toLocaleString()}/${progress.total.toLocaleString()}`
+                          : "更新中…"
+                        : "更新"}
+                    </button>
+                    <button
+                      className="btn danger"
+                      onClick={() => removeOne(b)}
+                      disabled={busy || updatingId !== null}
+                    >
+                      删除
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
             {loaded && batches.length === 0 && (
               <tr>
-                <td colSpan={5} className="empty">
+                <td colSpan={6} className="empty">
                   暂无导入记录。可在“扫描”页导入一个目录，每次导入会生成一个批次。
                 </td>
               </tr>

@@ -22,6 +22,10 @@ pub struct BatchInfo {
     pub path: String,
     /// Creation time in Unix milliseconds.
     pub created_at: u64,
+    /// Last refresh time in Unix milliseconds. Zero for batches persisted before
+    /// this field existed; callers fall back to `created_at` in that case.
+    #[serde(default)]
+    pub updated_at: u64,
 }
 
 /// Load all batches (newest first). Returns an empty list when none exist yet.
@@ -63,6 +67,24 @@ pub fn remove(store: &Store, id: &str) -> bool {
     }
     let _ = save_all(store, &list);
     true
+}
+
+/// Record that a batch was just refreshed. Returns whether the batch existed.
+pub fn touch(store: &Store, id: &str) -> bool {
+    let _g = store.lock_write();
+    let mut list = load_all(store);
+    let now = now_millis();
+    let mut found = false;
+    for b in list.iter_mut() {
+        if b.id == id {
+            b.updated_at = now;
+            found = true;
+        }
+    }
+    if found {
+        let _ = save_all(store, &list);
+    }
+    found
 }
 
 /// Drop all batch metadata (used by the "clear all index" action).
