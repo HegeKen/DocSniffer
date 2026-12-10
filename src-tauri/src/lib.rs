@@ -23,6 +23,7 @@ pub fn run() {
             commands::scan::clear_all_index,
             commands::scan::update_batch,
             commands::search::search_files,
+            commands::search::list_folders,
             commands::sensitive::get_rules,
             commands::sensitive::save_rules,
             commands::sensitive::sensitive_scan,

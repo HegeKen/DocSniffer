@@ -12,8 +12,9 @@ import ScanControl from "./components/ScanControl";
 import RuleManager from "./components/RuleManager";
 import BatchManager from "./components/BatchManager";
 import ErrorBoundary from "./ErrorBoundary";
-import { SearchResult } from "./lib/api";
+import { SearchResult, SortMode } from "./lib/api";
 import { searchFiles } from "./lib/api";
+import type { SearchParams } from "./components/SearchBar";
 
 type Tab = "search" | "scan" | "rules" | "index";
 
@@ -22,8 +23,11 @@ export default function App() {
   const [status, setStatus] = useState<IndexStatus | null>(null);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [lastQuery, setLastQuery] = useState("");
+  const [lastSort, setLastSort] = useState<SortMode>("relevance");
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [busy, setBusy] = useState(false);
+  // Bumped whenever the index contents change so the folder filter reloads.
+  const [indexVersion, setIndexVersion] = useState(0);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -32,6 +36,11 @@ export default function App() {
       setStatus(null);
     }
   }, []);
+
+  const handleIndexChanged = useCallback(() => {
+    refreshStatus();
+    setIndexVersion((v) => v + 1);
+  }, [refreshStatus]);
 
   const revealIndexDir = async () => {
     try {
@@ -49,11 +58,19 @@ export default function App() {
     };
   }, [refreshStatus]);
 
-  const runSearch = async (query: string, batchId: string) => {
+  const runSearch = async ({ query, batchId, folder, sort, exact }: SearchParams) => {
     setBusy(true);
     setLastQuery(query);
+    setLastSort(sort);
     try {
-      const r = await searchFiles(query, 200, batchId || undefined);
+      const r = await searchFiles(
+        query,
+        200,
+        batchId || undefined,
+        sort,
+        folder || undefined,
+        exact,
+      );
       setResults(r);
     } catch (e) {
       console.error("search failed", e);
@@ -116,15 +133,19 @@ export default function App() {
         <ErrorBoundary key={tab}>
           {tab === "search" && (
             <>
-              <SearchBar onSearch={runSearch} busy={busy} />
-              <ResultList results={results} query={lastQuery} />
+              <SearchBar
+                onSearch={runSearch}
+                busy={busy}
+                refreshKey={indexVersion}
+              />
+              <ResultList results={results} query={lastQuery} sort={lastSort} />
             </>
           )}
           {tab === "scan" && (
-            <ScanControl progress={progress} onDone={refreshStatus} />
+            <ScanControl progress={progress} onDone={handleIndexChanged} />
           )}
           {tab === "rules" && <RuleManager />}
-          {tab === "index" && <BatchManager onChanged={refreshStatus} />}
+          {tab === "index" && <BatchManager onChanged={handleIndexChanged} />}
         </ErrorBoundary>
       </main>
     </div>

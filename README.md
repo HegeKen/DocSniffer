@@ -4,7 +4,7 @@ DocSniffer 是一款跨平台（Windows / macOS / Linux）的 **本地文件搜�
 
 本仓库为 monorepo：根目录是 Tauri 现代版，[`legacy/`](legacy/) 子目录是面向 Windows 7 / XP 等旧系统的 .NET Framework 兼容版，两者共用同一套批次模型、规则语义与界面布局。
 
-当前版本 **v0.5.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v0.6.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 > **旧系统用户请注意**：自 v0.3.0 起，本仓库最低支持 Windows 10（1803 及以上）。仍在使用 Windows 7 / XP 等系统的用户，请改用向下兼容版本 **[DocSnifferLegacy](legacy/)** —— 与本项目保持一致的批次模型、规则检测语义与界面布局，面向 .NET Framework 4.0 的 WinForms 实现，源码位于本仓库 [`legacy/`](legacy/) 目录（详见[相关项目](#相关项目)）。
 
@@ -237,7 +237,7 @@ GitHub Actions 在每次 **发布 Release** 或手动触发时运行，普通 co
 打包产物会同时上传到 Actions Artifacts 和对应 Release 的 Assets。发版示例：
 
 ```bash
-git tag v0.5.0 && git push origin v0.5.0
+git tag v0.6.0 && git push origin v0.6.0
 ```
 
 然后在 GitHub 创建并发布 Release，两个流水线会同时运行。

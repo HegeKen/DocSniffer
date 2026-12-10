@@ -53,12 +53,38 @@ namespace DocSnifferLegacy.Core.Index
         public string Snippet;
     }
 
+    /// <summary>搜索结果排序方式（与 DocSniffer Web 版一致）。</summary>
+    public enum SearchSort
+    {
+        Relevance = 0,
+        ModifiedDesc,
+        ModifiedAsc,
+        NameAsc,
+        NameDesc,
+        SizeDesc,
+        SizeAsc
+    }
+
+    /// <summary>索引中出现过的文件夹（父目录）及其文档数。</summary>
+    public sealed class FolderEntry
+    {
+        public string Path;
+        public string Name;
+        public int Documents;
+    }
+
     /// <summary>
     /// Lucene.NET 3.0.3 索引服务：全量/增量建索引、删除消失文件、多字段检索。
     /// 字段：path(存)/filename(存+析)/content(析不存)/size(存)/modified(存)/filetype(存)。
     /// </summary>
     public sealed class LuceneIndexService : IDisposable
     {
+        /// <summary>按字段排序时最多回读的命中数（超出部分丢弃，避免超大结果集占满内存）。</summary>
+        private const int MaxSortCandidates = 5000;
+
+        /// <summary>文件夹下拉框的最大条目数。</summary>
+        private const int MaxFolders = 500;
+
         private readonly string indexPath;
         private FSDirectory directory;
         private IndexReader reader;
@@ -369,35 +395,66 @@ namespace DocSnifferLegacy.Core.Index
         /// </summary>
         public IList<SearchResultItem> Search(string queryText, int maxResults, string batchId)
         {
+            return Search(queryText, maxResults, batchId, SearchSort.Relevance, null, false);
+        }
+
+        /// <summary>
+        /// 多字段检索（扩展版）：sort 指定排序字段，folder 限定目录（含子目录），
+        /// exact=true 时把整段输入当作短语精确匹配（不拆分关键词、不解析查询语法）。
+        /// </summary>
+        public IList<SearchResultItem> Search(
+            string queryText, int maxResults, string batchId, SearchSort sort, string folder, bool exact)
+        {
             var empty = new SearchResultItem[0];
             if (string.IsNullOrEmpty(queryText) || queryText.Trim().Length == 0) return empty;
+            if (maxResults <= 0) return empty;
             IndexReader r = EnsureReader();
             if (r == null) return empty;
 
             Analyzer analyzer = new CjkBigramAnalyzer();
             var parser = new MultiFieldQueryParser(
                 Lucene.Net.Util.Version.LUCENE_30, new[] { "filename", "content" }, analyzer);
-            // 默认 OR：按评分排序，命中词越多的文档越靠前；AND 会要求所有字段同时命中
 
             Query query;
-            try
+            if (exact)
             {
-                query = parser.Parse(queryText);
+                // 精确模式：整段输入作为短语（引号内为字面量），由分析器切词后要求连续命中
+                try { query = parser.Parse(QuotePhrase(queryText.Trim())); }
+                catch (ParseException) { return empty; }
             }
-            catch (ParseException)
+            else
             {
-                try { query = parser.Parse(QueryParser.Escape(queryText.Trim())); }
-                catch (Exception) { return empty; }
+                // 默认 OR：按评分排序，命中词越多的文档越靠前；AND 会要求所有字段同时命中
+                try
+                {
+                    query = parser.Parse(queryText);
+                }
+                catch (ParseException)
+                {
+                    try { query = parser.Parse(QueryParser.Escape(queryText.Trim())); }
+                    catch (Exception) { return empty; }
+                }
             }
 
             Filter filter = string.IsNullOrEmpty(batchId)
                 ? null
                 : new QueryWrapperFilter(new TermQuery(new Term("batch", batchId)));
 
+            bool folderScoped = !string.IsNullOrEmpty(folder);
             var searcher = new IndexSearcher(r);
             try
             {
-                TopDocs hits = searcher.Search(query, filter, maxResults);
+                // 相关性 + 无目录限制时只取评分最高的前 N 条；按字段排序或限定目录时必须
+                // 覆盖全部命中，否则"最新优先"只是对当前页重排。
+                int fetch = maxResults;
+                if (sort != SearchSort.Relevance || folderScoped)
+                {
+                    int total = searcher.Search(query, filter, 1).TotalHits;
+                    fetch = Math.Min(total, Math.Max(maxResults, MaxSortCandidates));
+                }
+                if (fetch <= 0) return empty;
+
+                TopDocs hits = searcher.Search(query, filter, fetch);
                 var results = new List<SearchResultItem>(hits.ScoreDocs.Length);
                 foreach (ScoreDoc sd in hits.ScoreDocs)
                 {
@@ -413,14 +470,165 @@ namespace DocSnifferLegacy.Core.Index
                     long.TryParse(d.Get("modified"), NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks);
                     item.Modified = ticks > 0 ? new DateTime(ticks, DateTimeKind.Utc).ToLocalTime() : DateTime.MinValue;
                     item.Score = sd.Score;
+                    if (folderScoped && !IsInFolder(item.Path, folder)) continue;
                     results.Add(item);
                 }
+
+                if (sort != SearchSort.Relevance) SortItems(results, sort);
+                if (results.Count > maxResults) results.RemoveRange(maxResults, results.Count - maxResults);
                 return results;
             }
             finally
             {
                 searcher.Dispose();
             }
+        }
+
+        /// <summary>列出索引中出现过的文件夹（可按批次限定），供"按文件夹精确搜索"下拉框使用。</summary>
+        public IList<FolderEntry> ListFolders(string batchId)
+        {
+            var empty = new FolderEntry[0];
+            IndexReader r = EnsureReader();
+            if (r == null) return empty;
+
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            int max = r.MaxDoc;
+            for (int i = 0; i < max; i++)
+            {
+                if (r.IsDeleted(i)) continue;
+                string path;
+                try
+                {
+                    Document d = r.Document(i);
+                    if (d == null) continue;
+                    if (!string.IsNullOrEmpty(batchId)
+                        && !string.Equals(d.Get("batch"), batchId, StringComparison.Ordinal)) continue;
+                    path = d.Get("path");
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+                if (string.IsNullOrEmpty(path)) continue;
+                string parent;
+                try { parent = Path.GetDirectoryName(path); }
+                catch (Exception) { continue; }
+                if (string.IsNullOrEmpty(parent)) continue;
+                int n;
+                counts.TryGetValue(parent, out n);
+                counts[parent] = n + 1;
+            }
+
+            var folders = new List<FolderEntry>(counts.Count);
+            foreach (KeyValuePair<string, int> kv in counts)
+            {
+                var entry = new FolderEntry();
+                entry.Path = kv.Key;
+                entry.Name = FolderName(kv.Key);
+                entry.Documents = kv.Value;
+                folders.Add(entry);
+            }
+            folders.Sort(delegate(FolderEntry a, FolderEntry b)
+            {
+                return string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase);
+            });
+            if (folders.Count > MaxFolders) folders.RemoveRange(MaxFolders, folders.Count - MaxFolders);
+            return folders;
+        }
+
+        /// <summary>目录名（取路径最后一段），无文件名时回退为完整路径。</summary>
+        private static string FolderName(string path)
+        {
+            try
+            {
+                string name = Path.GetFileName(path);
+                return string.IsNullOrEmpty(name) ? path : name;
+            }
+            catch (Exception)
+            {
+                return path;
+            }
+        }
+
+        /// <summary>把输入包成短语：引号内的引号与反斜杠需要转义。</summary>
+        private static string QuotePhrase(string text)
+        {
+            var sb = new System.Text.StringBuilder(text.Length + 2);
+            sb.Append('"');
+            foreach (char c in text)
+            {
+                if (c == '"' || c == '\\') sb.Append('\\');
+                sb.Append(c);
+            }
+            sb.Append('"');
+            return sb.ToString();
+        }
+
+        /// <summary>path 是否位于 folder 之内（含子目录；不区分大小写，兼容 / 与 \）。</summary>
+        private static bool IsInFolder(string path, string folder)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string f = folder.TrimEnd('\\', '/');
+            if (f.Length == 0) return true; // 根目录
+            if (path.Length <= f.Length) return false;
+            if (!path.StartsWith(f, StringComparison.OrdinalIgnoreCase)) return false;
+            char sep = path[f.Length];
+            return sep == '\\' || sep == '/';
+        }
+
+        /// <summary>按字段排序（同值时用文件名/路径兜底，保证顺序稳定）。</summary>
+        private static void SortItems(List<SearchResultItem> items, SearchSort sort)
+        {
+            switch (sort)
+            {
+                case SearchSort.ModifiedDesc:
+                    items.Sort(delegate(SearchResultItem a, SearchResultItem b)
+                    {
+                        int c = b.Modified.CompareTo(a.Modified);
+                        return c != 0 ? c : CompareName(a, b);
+                    });
+                    break;
+                case SearchSort.ModifiedAsc:
+                    items.Sort(delegate(SearchResultItem a, SearchResultItem b)
+                    {
+                        int c = a.Modified.CompareTo(b.Modified);
+                        return c != 0 ? c : CompareName(a, b);
+                    });
+                    break;
+                case SearchSort.NameAsc:
+                    items.Sort(delegate(SearchResultItem a, SearchResultItem b)
+                    {
+                        int c = CompareName(a, b);
+                        return c != 0 ? c : string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase);
+                    });
+                    break;
+                case SearchSort.NameDesc:
+                    items.Sort(delegate(SearchResultItem a, SearchResultItem b)
+                    {
+                        int c = CompareName(b, a);
+                        return c != 0 ? c : string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase);
+                    });
+                    break;
+                case SearchSort.SizeDesc:
+                    items.Sort(delegate(SearchResultItem a, SearchResultItem b)
+                    {
+                        int c = b.Size.CompareTo(a.Size);
+                        return c != 0 ? c : CompareName(a, b);
+                    });
+                    break;
+                case SearchSort.SizeAsc:
+                    items.Sort(delegate(SearchResultItem a, SearchResultItem b)
+                    {
+                        int c = a.Size.CompareTo(b.Size);
+                        return c != 0 ? c : CompareName(a, b);
+                    });
+                    break;
+            }
+        }
+
+        private static int CompareName(SearchResultItem a, SearchResultItem b)
+        {
+            return string.Compare(a.FileName, b.FileName, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>删除指定批次的全部文档并提交。</summary>

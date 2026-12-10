@@ -18,6 +18,10 @@ namespace DocSnifferLegacy.App.Pages
         private readonly AppServices services;
 
         private ComboBox batchSelect;
+        private ComboBox folderSelect;
+        private ComboBox sortSelect;
+        private CheckBox chkExact;
+        private ToolTip tips;
         private TextBox txtQuery;
         private Button btnSearch;
         private Label metaLabel;
@@ -25,6 +29,9 @@ namespace DocSnifferLegacy.App.Pages
         private RichTextBox preview;
         private string lastQuery;
         private int previewGeneration;
+        private int folderGeneration;
+        private bool reloadingBatches;
+        private bool fillingFolders;
         private Thread worker;
 
         public SearchPage(AppServices services)
@@ -45,6 +52,44 @@ namespace DocSnifferLegacy.App.Pages
             batchSelect.FlatStyle = FlatStyle.Flat;
             batchSelect.Items.Add(new BatchOption(null, "全部索引"));
             batchSelect.SelectedIndex = 0;
+            batchSelect.SelectedIndexChanged += delegate
+            {
+                if (!reloadingBatches) ReloadFolders();
+            };
+
+            folderSelect = new ComboBox();
+            folderSelect.DropDownStyle = ComboBoxStyle.DropDownList;
+            folderSelect.Height = 28;
+            folderSelect.FlatStyle = FlatStyle.Flat;
+            folderSelect.Items.Add(new FolderOption(null, "全部文件夹"));
+            folderSelect.SelectedIndex = 0;
+
+            sortSelect = new ComboBox();
+            sortSelect.DropDownStyle = ComboBoxStyle.DropDownList;
+            sortSelect.Height = 28;
+            sortSelect.Width = 170;
+            sortSelect.FlatStyle = FlatStyle.Flat;
+            sortSelect.Items.Add(new SortOption(SearchSort.Relevance, "排序：相关性"));
+            sortSelect.Items.Add(new SortOption(SearchSort.ModifiedDesc, "排序：修改时间（新→旧）"));
+            sortSelect.Items.Add(new SortOption(SearchSort.ModifiedAsc, "排序：修改时间（旧→新）"));
+            sortSelect.Items.Add(new SortOption(SearchSort.NameAsc, "排序：文件名（A→Z）"));
+            sortSelect.Items.Add(new SortOption(SearchSort.NameDesc, "排序：文件名（Z→A）"));
+            sortSelect.Items.Add(new SortOption(SearchSort.SizeDesc, "排序：大小（大→小）"));
+            sortSelect.Items.Add(new SortOption(SearchSort.SizeAsc, "排序：大小（小→大）"));
+            sortSelect.SelectedIndex = 0;
+
+            chkExact = new CheckBox();
+            chkExact.Text = "精确查找";
+            chkExact.AutoSize = true;
+            chkExact.Font = Theme.Body;
+            chkExact.ForeColor = Theme.Text;
+            chkExact.Cursor = Cursors.Hand;
+            chkExact.CheckedChanged += delegate { AutoSearch(); };
+
+            tips = new ToolTip();
+            tips.SetToolTip(chkExact, "只返回包含与输入完全一致的短语的文件（不拆分关键词）");
+            tips.SetToolTip(folderSelect, "按文件夹精确搜索（含子目录）");
+            tips.SetToolTip(sortSelect, "结果排序");
 
             txtQuery = Theme.Input();
 
@@ -52,20 +97,50 @@ namespace DocSnifferLegacy.App.Pages
             btnSearch.Width = 92;
             btnSearch.Click += delegate { StartSearch(); };
 
+            // 第一行：关键词 + 精确查找开关 + 搜索按钮
             var searchRow = new Panel();
             searchRow.Dock = DockStyle.Top;
             searchRow.Height = 36;
             searchRow.BackColor = Theme.Panel;
             searchRow.Controls.Add(txtQuery);
-            searchRow.Controls.Add(batchSelect);
+            searchRow.Controls.Add(chkExact);
             searchRow.Controls.Add(btnSearch);
             searchRow.Resize += delegate
             {
                 int w = searchRow.ClientSize.Width;
-                btnSearch.Location = new Point(w - 92, 2);
-                txtQuery.SetBounds(220, 2, w - 220 - 92 - 12, 28);
-                batchSelect.SetBounds(0, 3, 210, 28);
+                const int buttonW = 92;
+                const int checkW = 88;
+                btnSearch.Location = new Point(w - buttonW, 2);
+                chkExact.SetBounds(w - buttonW - 10 - checkW, 7, checkW, 22);
+                int inputW = w - buttonW - checkW - 30;
+                txtQuery.SetBounds(0, 3, inputW > 80 ? inputW : 80, 28);
             };
+
+            // 第二行：索引（批次）+ 文件夹 + 排序
+            var filterRow = new Panel();
+            filterRow.Dock = DockStyle.Top;
+            filterRow.Height = 34;
+            filterRow.BackColor = Theme.Panel;
+            filterRow.Controls.Add(batchSelect);
+            filterRow.Controls.Add(folderSelect);
+            filterRow.Controls.Add(sortSelect);
+            filterRow.Resize += delegate
+            {
+                int w = filterRow.ClientSize.Width;
+                const int batchW = 210;
+                int sortW = sortSelect.Width;
+                batchSelect.SetBounds(0, 3, batchW, 28);
+                sortSelect.SetBounds(w - sortW, 3, sortW, 28);
+                int folderW = w - batchW - sortW - 20;
+                folderSelect.SetBounds(batchW + 10, 3, folderW > 120 ? folderW : 120, 28);
+            };
+
+            // 选项就绪后再挂自动重搜事件，避免初始化时触发空搜索
+            folderSelect.SelectedIndexChanged += delegate
+            {
+                if (!fillingFolders) AutoSearch();
+            };
+            sortSelect.SelectedIndexChanged += delegate { AutoSearch(); };
 
             metaLabel = Theme.Hint("输入关键词开始搜索。");
             metaLabel.Dock = DockStyle.Top;
@@ -113,18 +188,21 @@ namespace DocSnifferLegacy.App.Pages
             menu.Items.Add(openFolderItem);
             lvResults.ContextMenuStrip = menu;
 
-            // Dock 布局按加入顺序的逆序处理：searchRow(top) → metaLabel(top) → preview(bottom) → lvResults(fill)
+            // Dock 布局按加入顺序的逆序处理：searchRow(top) → filterRow(top) → metaLabel(top)
+            // → preview(bottom) → lvResults(fill)
             Controls.Add(lvResults);
             Controls.Add(preview);
             Controls.Add(metaLabel);
+            Controls.Add(filterRow);
             Controls.Add(searchRow);
         }
 
-        /// <summary>刷新批次下拉框（扫描/删除批次后由主窗体调用）。</summary>
+        /// <summary>刷新批次下拉框（扫描/删除批次后由主窗体调用），并同步刷新文件夹列表。</summary>
         public void ReloadBatches()
         {
             object selected = batchSelect.SelectedItem;
             string selectedId = selected is BatchOption ? ((BatchOption)selected).Id : null;
+            reloadingBatches = true;
             batchSelect.BeginUpdate();
             try
             {
@@ -148,6 +226,59 @@ namespace DocSnifferLegacy.App.Pages
             finally
             {
                 batchSelect.EndUpdate();
+                reloadingBatches = false;
+            }
+            ReloadFolders();
+        }
+
+        /// <summary>后台加载当前索引（批次）下的文件夹列表，避免大索引阻塞界面。</summary>
+        private void ReloadFolders()
+        {
+            string batchId = SelectedBatchId;
+            string keep = SelectedFolderPath;
+            int generation = ++folderGeneration;
+            Thread t = new Thread(new ThreadStart(delegate
+            {
+                IList<FolderEntry> folders;
+                try { folders = services.Index.ListFolders(batchId); }
+                catch (Exception) { folders = new FolderEntry[0]; }
+                Ui(delegate
+                {
+                    if (generation != folderGeneration) return; // 批次已切换，丢弃过期结果
+                    FillFolders(folders, keep);
+                });
+            }));
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private void FillFolders(IList<FolderEntry> folders, string keepPath)
+        {
+            fillingFolders = true;
+            folderSelect.BeginUpdate();
+            try
+            {
+                folderSelect.Items.Clear();
+                folderSelect.Items.Add(new FolderOption(null, "全部文件夹"));
+                int restore = 0;
+                if (folders != null)
+                {
+                    foreach (FolderEntry f in folders)
+                    {
+                        folderSelect.Items.Add(new FolderOption(f.Path, f.Path + "（" + f.Documents + "）"));
+                        if (restore == 0 && keepPath != null
+                            && string.Equals(f.Path, keepPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            restore = folderSelect.Items.Count - 1;
+                        }
+                    }
+                }
+                folderSelect.SelectedIndex = restore;
+            }
+            finally
+            {
+                folderSelect.EndUpdate();
+                fillingFolders = false;
             }
         }
 
@@ -158,6 +289,31 @@ namespace DocSnifferLegacy.App.Pages
                 BatchOption opt = batchSelect.SelectedItem as BatchOption;
                 return opt == null ? null : opt.Id;
             }
+        }
+
+        private string SelectedFolderPath
+        {
+            get
+            {
+                FolderOption opt = folderSelect.SelectedItem as FolderOption;
+                return opt == null ? null : opt.Path;
+            }
+        }
+
+        private SearchSort SelectedSort
+        {
+            get
+            {
+                SortOption opt = sortSelect.SelectedItem as SortOption;
+                return opt == null ? SearchSort.Relevance : opt.Value;
+            }
+        }
+
+        /// <summary>筛选条件变化后按当前关键词自动重搜（无关键词时不动作）。</summary>
+        private void AutoSearch()
+        {
+            if (txtQuery.Text.Trim().Length == 0) return;
+            StartSearch();
         }
 
         private void StartSearch()
@@ -171,17 +327,20 @@ namespace DocSnifferLegacy.App.Pages
             btnSearch.Enabled = false;
             metaLabel.Text = "搜索中...";
             string batchId = SelectedBatchId;
-            worker = new Thread(new ThreadStart(delegate { RunSearch(query, batchId); }));
+            string folder = SelectedFolderPath;
+            SearchSort sort = SelectedSort;
+            bool exact = chkExact.Checked;
+            worker = new Thread(new ThreadStart(delegate { RunSearch(query, batchId, folder, sort, exact); }));
             worker.IsBackground = true;
             worker.Start();
         }
 
-        private void RunSearch(string query, string batchId)
+        private void RunSearch(string query, string batchId, string folder, SearchSort sort, bool exact)
         {
             try
             {
                 var watch = Stopwatch.StartNew();
-                IList<SearchResultItem> items = services.Index.Search(query, 500, batchId);
+                IList<SearchResultItem> items = services.Index.Search(query, 500, batchId, sort, folder, exact);
                 watch.Stop();
                 // 摘要列：对前 N 条重读文件生成命中摘要（提取已限量，代价可控）
                 if (items != null)
@@ -366,6 +525,35 @@ namespace DocSnifferLegacy.App.Pages
             public BatchOption(string id, string label)
             {
                 Id = id;
+                this.label = label;
+            }
+
+            public override string ToString() { return label; }
+        }
+
+        private sealed class FolderOption
+        {
+            /// <summary>null 表示"全部文件夹"。</summary>
+            public readonly string Path;
+            private readonly string label;
+
+            public FolderOption(string path, string label)
+            {
+                Path = path;
+                this.label = label;
+            }
+
+            public override string ToString() { return label; }
+        }
+
+        private sealed class SortOption
+        {
+            public readonly SearchSort Value;
+            private readonly string label;
+
+            public SortOption(SearchSort value, string label)
+            {
+                Value = value;
                 this.label = label;
             }
 

@@ -820,6 +820,50 @@ namespace DocSnifferLegacy.Tests
                           hits[0].Modified != DateTime.MinValue && hits[0].FileType == "文本",
                         "结果带大小/修改时间/类型字段（命中 " + hits.Count + " 条）");
 
+                    // ---- 精确查找 / 排序 / 文件夹筛选 ----
+                    Check(HasHit(service.Search("错误代码", 50, null, SearchSort.Relevance, null, true), "c.log"),
+                        "精确查找命中连续短语");
+                    Check(service.Search("代码错误", 50, null, SearchSort.Relevance, null, true).Count == 0,
+                        "精确查找不命中词序不同的内容");
+                    Check(HasHit(service.Search("代码 错误", 50, null, SearchSort.Relevance, null, false), "c.log"),
+                        "非精确查找按词命中（OR）");
+                    Check(service.Search("代码 错误", 50, null, SearchSort.Relevance, null, true).Count == 0,
+                        "精确查找要求词序连续");
+
+                    IList<SearchResultItem> nameAsc = service.Search("项目计划", 50, null, SearchSort.NameAsc, null, false);
+                    IList<SearchResultItem> nameDesc = service.Search("项目计划", 50, null, SearchSort.NameDesc, null, false);
+                    Check(nameAsc.Count == 2 && nameAsc[0].FileName == "doc1.docx" && nameAsc[1].FileName == "old.wps",
+                        "按文件名升序");
+                    Check(nameDesc.Count == 2 && nameDesc[0].FileName == "old.wps" && nameDesc[1].FileName == "doc1.docx",
+                        "按文件名降序");
+
+                    IList<SearchResultItem> newest = service.Search("项目计划", 50, null, SearchSort.ModifiedDesc, null, false);
+                    IList<SearchResultItem> oldest = service.Search("项目计划", 50, null, SearchSort.ModifiedAsc, null, false);
+                    IList<SearchResultItem> biggest = service.Search("项目计划", 50, null, SearchSort.SizeDesc, null, false);
+                    IList<SearchResultItem> smallest = service.Search("项目计划", 50, null, SearchSort.SizeAsc, null, false);
+                    Check(newest.Count == 2 && newest[0].Modified >= newest[1].Modified, "按修改时间倒序");
+                    Check(oldest.Count == 2 && oldest[0].Modified <= oldest[1].Modified, "按修改时间正序");
+                    Check(biggest.Count == 2 && biggest[0].Size >= biggest[1].Size, "按大小倒序");
+                    Check(smallest.Count == 2 && smallest[0].Size <= smallest[1].Size, "按大小正序");
+
+                    string subDir = Path.Combine(root, "sub");
+                    Check(HasHit(service.Search("错误代码", 50, null, SearchSort.Relevance, subDir, false), "c.log"),
+                        "文件夹筛选命中子目录文件");
+                    Check(service.Search("错误代码", 50, null, SearchSort.Relevance, subDir + "x", false).Count == 0,
+                        "文件夹筛选按目录边界精确匹配");
+                    Check(HasHit(service.Search("项目计划", 50, null, SearchSort.Relevance, root, false), "old.wps"),
+                        "文件夹筛选包含子目录");
+
+                    IList<FolderEntry> folderList = service.ListFolders(null);
+                    int rootDocs = 0, subDocs = 0;
+                    foreach (FolderEntry f in folderList)
+                    {
+                        if (string.Equals(f.Path, root, StringComparison.OrdinalIgnoreCase)) rootDocs = f.Documents;
+                        if (string.Equals(f.Path, subDir, StringComparison.OrdinalIgnoreCase)) subDocs = f.Documents;
+                    }
+                    Check(rootDocs == 12 && subDocs == 1, "文件夹列表统计（根 " + rootDocs + "/子 " + subDocs + "）");
+                    Check(service.ListFolders("b_none").Count == 0, "不存在批次的文件夹列表为空");
+
                     // ---- 增量：修改 ----
                     File.WriteAllBytes(Path.Combine(root, "b.txt"), Encoding.GetEncoding(936).GetBytes("公开信息：年会通知安排"));
                     files = FileScanner.Scan(root, router.AllExtensions, null, null);

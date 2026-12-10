@@ -80,7 +80,7 @@ jobs:
       - run: pnpm tauri build
       - uses: actions/upload-artifact@v7
         with:
-          name: docsniffer-${{ matrix.os }}
+          name: docsniffer-${{ github.ref_name }}-${{ matrix.os }}
           path: |
             src-tauri/target/release/bundle/**
             src-tauri/target/release/docsniffer

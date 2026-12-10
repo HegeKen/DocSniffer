@@ -14,6 +14,6 @@ pub use crate::core::state::AppState;
 pub use scan::{
     clear_all_index, delete_batch, index_status, list_batches, scan_directory, update_batch,
 };
-pub use search::search_files;
+pub use search::{list_folders, search_files};
 pub use sensitive::{get_rules, save_rules, sensitive_scan};
 pub use settings::{open_index_dir, open_path, set_index_dir};

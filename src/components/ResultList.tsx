@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { openPath, SearchResult } from "../lib/api";
+import { openPath, SearchResult, SortMode } from "../lib/api";
 
 interface Props {
   results: SearchResult[];
   query: string;
+  sort: SortMode;
 }
 
 function fmtSize(n: number): string {
@@ -18,7 +19,7 @@ function fmtDate(secs: number): string {
   return new Date(secs * 1000).toLocaleString();
 }
 
-export default function ResultList({ results, query }: Props) {
+export default function ResultList({ results, query, sort }: Props) {
   const [error, setError] = useState("");
 
   const openWithDefaultApp = async (result: SearchResult) => {
@@ -58,7 +59,7 @@ export default function ResultList({ results, query }: Props) {
           <div className="result-meta-line">
             <span>{fmtSize(r.size)}</span>
             <span>{fmtDate(r.mtime)}</span>
-            <span>得分 {r.score.toFixed(2)}</span>
+            {sort === "relevance" && <span>得分 {r.score.toFixed(2)}</span>}
           </div>
         </div>
       ))}

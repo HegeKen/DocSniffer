@@ -46,6 +46,23 @@ export interface BatchItem {
   documents: number;
 }
 
+/** A folder holding indexed files, used by the folder filter. */
+export interface FolderItem {
+  path: string;
+  name: string;
+  documents: number;
+}
+
+/** Result ordering keys accepted by the backend. */
+export type SortMode =
+  | "relevance"
+  | "mtime_desc"
+  | "mtime_asc"
+  | "name_asc"
+  | "name_desc"
+  | "size_desc"
+  | "size_asc";
+
 export type RiskLevel = "low" | "medium" | "high" | "critical";
 
 export interface Rule {
@@ -84,8 +101,22 @@ export const searchFiles = (
   query: string,
   limit?: number,
   batchId?: string,
+  sort?: SortMode,
+  folder?: string,
+  exact?: boolean,
 ): Promise<SearchResult[]> =>
-  invoke<SearchResult[]>("search_files", { query, limit: limit ?? 200, batchId });
+  invoke<SearchResult[]>("search_files", {
+    query,
+    limit: limit ?? 200,
+    batchId,
+    sort,
+    folder,
+    exact,
+  });
+
+/** List folders of indexed documents (scoped to `batchId` when given). */
+export const listFolders = (batchId?: string): Promise<FolderItem[]> =>
+  invoke<FolderItem[]>("list_folders", { batchId });
 
 export const getRules = (): Promise<Rule[]> => invoke<Rule[]>("get_rules");
 

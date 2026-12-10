@@ -39,9 +39,7 @@ fn map_sizes(input: &str) -> String {
 
 fn map_mtimes(input: &str) -> String {
     static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| {
-        Regex::new(r"(?i)mtime:(>=|<=|>|<)?(\d{4}-\d{2}-\d{2})").unwrap()
-    });
+    let re = RE.get_or_init(|| Regex::new(r"(?i)mtime:(>=|<=|>|<)?(\d{4}-\d{2}-\d{2})").unwrap());
     if !re.is_match(input) {
         return input.to_string();
     }

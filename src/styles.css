@@ -134,17 +134,60 @@ body {
   padding: 20px;
 }
 
-.search-bar {
-  display: flex;
-  gap: 10px;
+.search-panel {
   margin-bottom: 16px;
 }
 
-.search-bar .batch-select {
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.exact-toggle {
   flex: 0 0 auto;
-  width: 240px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
   cursor: pointer;
-  max-width: 45%;
+  user-select: none;
+}
+
+.exact-toggle input {
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.search-filters {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.filter-select {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+  cursor: pointer;
+}
+
+.filter-select:focus {
+  border-color: var(--primary);
+}
+
+.filter-select.sort-select {
+  flex: 0 0 auto;
 }
 
 .search-input {
@@ -552,13 +595,21 @@ body {
 
   .search-bar {
     flex-direction: column;
+    align-items: stretch;
     gap: 8px;
   }
 
-  .search-bar .batch-select {
+  .exact-toggle {
+    padding: 2px 0;
+  }
+
+  .search-filters {
+    flex-direction: column;
+  }
+
+  .filter-select {
+    flex: 1 1 auto;
     width: 100%;
-    max-width: 100%;
-    flex: 1 0 auto;
   }
 
   .search-bar .search-input {

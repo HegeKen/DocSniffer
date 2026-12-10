@@ -33,7 +33,7 @@ jobs:
         run: dotnet run --project tests/DocSnifferLegacy.Tests.Net8/DocSnifferLegacy.Tests.Net8.csproj -c Release
       - uses: actions/upload-artifact@v7
         with:
-          name: docsniffer-legacy-win-x86
+          name: docsniffer-legacy-${{ github.ref_name }}-win-x86
           path: legacy/src/DocSnifferLegacy.App/bin/Release/net40/publish/DocSnifferLegacy.exe
           if-no-files-found: warn
           retention-days: 14
